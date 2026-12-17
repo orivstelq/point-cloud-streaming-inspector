@@ -1,0 +1,66 @@
+{
+  "dataset": { "name": "synthetic.copc.laz", "sizeBytes": 10000000, "sha256": "abababababababababababababababababababababababababababababababab", "points": 1000000 },
+  "hardware": { "machine": "linux", "osRelease": "6.1", "arch": "x64", "cpu": "Test CPU", "logicalCpus": 8, "memoryBytes": 8589934592 },
+  "browser": "123.0",
+  "viewport": { "width": 1440, "height": 900 },
+  "deviceScaleFactor": 1,
+  "detailPx": 1.5,
+  "budgetsMiB": [4, 64],
+  "headed": true,
+  "cache": "Warm OS file cache",
+  "intervalMethod": "Nearest-rank movement intervals",
+  "runs": [
+    {
+      "budgetMiB": 4,
+      "bytesRead": 2000000,
+      "bytesBeforeFirstDraw": 1024,
+      "firstDrawMs": 50,
+      "pointsSubmitted": 230000,
+      "evictions": 9,
+      "charge": { "limit": 4194304, "peakCommitted": 4000000 },
+      "invariant": { "budgetOverruns": 0, "staleUploads": 0 },
+      "limited": 2,
+      "detailPx": 1.5,
+      "pose": {
+        "target": [1, 2, 3],
+        "distance": 100,
+        "yaw": 0.11,
+        "pitch": 1.01
+      },
+      "replayFocus": [1, 2, 3],
+      "renderer": "Test GPU",
+      "viewport": { "width": 1021, "height": 508, "dpr": 1 },
+      "replay": {
+        "result": "point-buffer budget",
+        "settleMs": 0,
+        "frameIntervals": { "count": 200, "p50": 16, "p95": 19, "p99": 21 }
+      }
+    },
+    {
+      "budgetMiB": 64,
+      "bytesRead": 3000000,
+      "bytesBeforeFirstDraw": 1024,
+      "firstDrawMs": 45,
+      "pointsSubmitted": 480000,
+      "evictions": 0,
+      "charge": { "limit": 67108864, "peakCommitted": 8000000 },
+      "invariant": { "budgetOverruns": 0, "staleUploads": 0 },
+      "limited": 0,
+      "detailPx": 1.5,
+      "pose": {
+        "target": [1, 2, 3],
+        "distance": 100,
+        "yaw": 0.11,
+        "pitch": 1.01
+      },
+      "replayFocus": [1, 2, 3],
+      "renderer": "Test GPU",
+      "viewport": { "width": 1021, "height": 508, "dpr": 1 },
+      "replay": {
+        "result": "detail target reached",
+        "settleMs": 0,
+        "frameIntervals": { "count": 200, "p50": 16, "p95": 18, "p99": 21 }
+      }
+    }
+  ]
+}

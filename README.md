@@ -76,4 +76,10 @@ npm run benchmark -- .datasets/icechip-example.copc.laz /tmp/pcsi-benchmark
 
 The runner verifies the dataset checksum, opens it through the ordinary file input, and performs the same **Dive-and-Orbit** at 4 MiB and 64 MiB. It checks the budget and session invariants and saves raw data in the output folder. See the [benchmark results](docs/benchmark.md).
 
+[Compare saved benchmark summaries](docs/benchmark.md#compare-saved-reports) offline without Chrome or the scan. Try the synthetic reports from the checkout.
+
+```sh
+npm run --silent benchmark:compare -- test/fixtures/benchmark/baseline.json test/fixtures/benchmark/candidate.json
+```
+
 Use `npm run package` after building to assemble the versioned archive and its checksum. The packaging script uses the system `zip` command.
