@@ -1,11 +1,10 @@
 name: Build and browser smoke
 on:
   push:
+    branches: [main]
   pull_request:
-
 permissions:
   contents: read
-
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -16,13 +15,22 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - run: npm audit --audit-level=moderate
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
-      - uses: actions/upload-artifact@v4
-        if: failure()
+      - run: npm run package && node scripts/verify-package.mjs
+  firefox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          name: browser-test-results
-          path: test-results
-          if-no-files-found: ignore
+          node-version: '24'
+      - run: npm ci && npm run build
+      - run: npx playwright install --with-deps firefox
+      - run: xvfb-run -a npm run test:browser -- --headed
+        env:
+          ENGINE: firefox
+          LIBGL_ALWAYS_SOFTWARE: '1'

@@ -10,10 +10,11 @@ export const MAX_PAGE = MiB;
 export const MAX_NODES = 150_000;
 export const MAX_DEPTH = 30;
 export const MAX_RAW_CHUNK = 24 * MiB;
-export const POINT_BYTES = 16;
+export const POINT_BYTES = 24;
 const minLengths = [30, 36, 38];
 
 export interface Header {
+  wkt?: string; base: Vec3; residual: Vec3;
   count: number; format: number; length: number; layers: number; size: number;
   scale: Vec3; offset: Vec3; origin: Vec3; bounds: Box;
   center: Vec3; half: number; spacing: number; root: Span;
@@ -45,6 +46,9 @@ export async function readHeader(source: RangeSource): Promise<Header> {
   if ((rawFormat & 192) !== 128 || format < 6 || format > 8 || extra < 0 || extra > 256) {
     throw new Error('Unsupported LAZ layout. COPC requires compressed point format 6, 7 or 8.');
   }
+  if (new Uint8Array(h.buffer, h.byteOffset + 501, 88).some(n => n !== 0)) {
+    throw new Error('Nonzero reserved COPC info fields.');
+  }
   const scales = vec(h, 131), offset = vec(h, 155);
   const min: Vec3 = [187, 203, 219].map(i => h.getFloat64(i, true)) as Vec3;
   const max: Vec3 = [179, 195, 211].map(i => h.getFloat64(i, true)) as Vec3;
@@ -56,6 +60,11 @@ export async function readHeader(source: RangeSource): Promise<Header> {
       scales.some(n => n <= 0) || min.some((n, i) => n > max[i]) || half <= 0 || spacing <= 0 || !count) {
     throw new Error('Invalid COPC coordinates, spacing or point count.');
   }
+  const legacy = h.getUint32(107, true);
+  if (legacy && legacy !== count) throw new Error('Inconsistent LAS point counts.');
+  if (min.some((v, i) => v < center[i] - half - 2 * scales[i] || max[i] > center[i] + half + 2 * scales[i])) {
+    throw new Error('Bounds extend outside the COPC cube.');
+  }
   checkRange(source.size, root.offset, root.bytes, MAX_PAGE);
   if (root.bytes % 32) throw new Error('Invalid root hierarchy page size.');
   const pointStart = h.getUint32(96, true) + 8;
@@ -65,6 +74,13 @@ export async function readHeader(source: RangeSource): Promise<Header> {
   if (pointStart <= 597 || !evlr || evlr < pointStart || vlrs < 2 || vlrs > 512 || !evlrs || evlrs > 512) {
     throw new Error('Invalid COPC metadata directory.');
   }
+  let wkt: string | undefined;
+  async function projection(record: DataView, at: number, size: number) {
+    if (ascii(record, 2, 16) === 'LASF_Projection' && record.getUint16(18, true) === 2112 && size && !wkt) {
+      if (size > 65535) throw new Error('Projection WKT exceeds 65,535 bytes.');
+      wkt = ascii(await source.read(at, size, 'metadata'), 0, size);
+    }
+  }
   let zipFound = false;
   let cursor = 589;
   for (let i = 1; i < vlrs; i++) {
@@ -73,6 +89,8 @@ export async function readHeader(source: RangeSource): Promise<Header> {
     const size = vlr.getUint16(20, true);
     cursor += 54;
     if (cursor + size > pointStart - 8) throw new Error('A metadata record overlaps the point data.');
+    await projection(vlr, cursor, size);
+    if (ascii(vlr, 2, 16) === 'copc' && vlr.getUint16(18, true) === 1) throw new Error('Duplicate COPC info.');
     if (ascii(vlr, 2, 16) === 'laszip encoded' && vlr.getUint16(18, true) === 22204) {
       if (zipFound || size < 34 || size > 64) throw new Error('Invalid LASzip metadata.');
       const zip = await source.read(cursor, size, 'metadata');
@@ -100,10 +118,11 @@ export async function readHeader(source: RangeSource): Promise<Header> {
     const start = evlr + 60;
     if (bytes > source.size - start) throw new Error('An extended metadata record extends past the end of the file.');
     if (ascii(record, 2, 16) === 'copc' && record.getUint16(18, true) === 1000) {
+      if (hierarchyStart) throw new Error('Duplicate COPC hierarchy.');
       hierarchyStart = start;
       hierarchyEnd = start + bytes;
-      break;
     }
+    await projection(record, start, bytes);
     evlr = start + bytes;
   }
   if (!hierarchyStart || root.offset < hierarchyStart || root.offset + root.bytes > hierarchyEnd) {
@@ -111,7 +130,11 @@ export async function readHeader(source: RangeSource): Promise<Header> {
   }
   const origin = min.map((n, i) => n + (max[i] - n) / 2) as Vec3;
   const rebase = (v: Vec3) => v.map((n, i) => n - origin[i]) as Vec3;
-  return { count, format, length, layers: 9 + (format >= 7 ? 1 : 0) + (format === 8 ? 1 : 0) + extra,
+  // Midpoint in the LAS integer lattice. Keep the original integer recoverable on the GPU.
+  const base = origin.map((v, i) => Math.round((v - offset[i]) / scales[i])) as Vec3;
+  if (base.some(n => !Number.isSafeInteger(n) || n < -2147483648 || n > 2147483647)) throw new Error('Invalid LAS origin or scale.');
+  const residual = base.map((n, i) => localPosition(n, scales[i], offset[i], origin[i])) as Vec3;
+  return { wkt, base, residual, count, format, length, layers: 9 + (format >= 7 ? 1 : 0) + (format === 8 ? 1 : 0) + extra,
     size: source.size, scale: scales, offset, origin, bounds: { min: rebase(min), max: rebase(max) },
     center: rebase(center), half, spacing, root, hierarchyStart, hierarchyEnd, pointStart, pointEnd };
 }

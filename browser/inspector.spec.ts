@@ -54,10 +54,10 @@ test('production sample draws real pixels, uses only loopback, and reacts to a l
   expect(errors).toEqual([]);
 });
 
-test('keyboard file picker opens a different local scan, highlights a chunk and exports a real trace', async ({ page }) => {
+test('keyboard file picker opens a different local scan, highlights a chunk and exports a real trace', async ({ page, browserName }) => {
   await page.goto('/?empty');
   await page.getByRole('button', { name: 'Open sample' }).focus();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
   const open = page.getByRole('button', { name: /Open file/ }).first();
   await expect(open).toBeFocused();
   expect(await open.evaluate(element => element.matches(':focus-visible'))).toBe(true);
@@ -202,4 +202,85 @@ test('unavailable WebGL2 explains how to recover', async ({ page }) => {
   await expect(page.locator('#state')).toHaveText('Graphics error');
   await expect(page.getByText(/Enable hardware acceleration/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Retry graphics' })).toBeVisible();
+});
+
+import { AxeBuilder } from '@axe-core/playwright';
+
+async function classPixel(page: Page, hex: string) {
+  return page.evaluate(hex => {
+    const c = document.querySelector('canvas')!;
+    const gl = c.getContext('webgl2')!;
+    const data = new Uint8Array(c.width * c.height * 4);
+    gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    const r = c.getBoundingClientRect();
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] !== 255 || (data[i] * 65536 + data[i + 1] * 256 + data[i + 2]) !== parseInt(hex, 16)) continue;
+      return [r.left + (i / 4 % c.width + .5) * r.width / c.width, r.bottom - (Math.floor(i / 4 / c.width) + .5) * r.height / c.height];
+    }
+    return [];
+  }, hex);
+}
+
+for (const format of [6, 7, 8]) test('format ' + format + ' resolves classified pixels to exact LAS records, measures and clips', async ({ page }) => {
+  await page.goto('/?empty');
+  await page.locator('#file').setInputFiles('browser/fixtures/triangle-' + format + '.copc.laz');
+  await expect.poll(async () => (await snapshot(page)).message || (await snapshot(page)).status).toBe('ready');
+  await page.selectOption('#color', 'classification');
+  await page.locator('#measure').click();
+  await expect.poll(async () => (await classPixel(page, 'd3a36c')).length).toBe(2);
+  const [x, y] = await classPixel(page, 'd3a36c');
+  const [u, v] = await classPixel(page, 'f57766');
+  await page.mouse.click(x, y);
+  await page.mouse.click(u, v);
+  const { picks } = await snapshot(page);
+  expect(picks).toHaveLength(2);
+  expect(picks[0]).toMatchObject({ node: '0-0-0-0', index: 0, xyz: [95000000, -84000000, 72000000], intensity: 4321, classification: 2 });
+  expect(picks[1]).toMatchObject({ index: 1, xyz: [95000003, -83999996, 72000012], intensity: 65535, classification: 6 });
+  expect(picks[0].rgb).toEqual(format === 6 ? undefined : [123, 456, 65432]);
+  await expect(page.locator('#readout')).toContainText('Distance 13 metre');
+  await expect(page.locator('#readout')).toContainText('XY 5 metre   ΔZ 12 metre');
+  await page.locator('#slice').press('Home');
+  await expect.poll(() => classPixel(page, 'f57766')).toEqual([]);
+  expect((await snapshot(page)).pointsSubmitted).toBe(2);
+  await page.locator('#reset-slice').click();
+  await expect.poll(async () => (await classPixel(page, 'f57766')).length).toBe(2);
+  await page.selectOption('#color', 'intensity');
+  await expect.poll(async () => (await classPixel(page, 'ffffff')).length).toBe(2);
+  if (format === 6) await expect(page.locator('option[value=rgb]')).toBeDisabled();
+});
+
+test('public URL uses only exact ranges and trace 2 excludes URL secrets', async ({ page }) => {
+  await page.goto('/?empty');
+  await page.click('#remote');
+  await page.fill('#url', new URL('/samples/autzen.copc.laz?private=testvalue', page.url()).href);
+  await page.click('#remote-form .primary');
+  await settled(page);
+  const trace = await page.evaluate(() => window.inspector.exportTrace());
+  expect(trace.schema).toBe(2);
+  expect(JSON.stringify(trace)).not.toContain('testvalue');
+  expect(trace.summary.source).toBe('remote');
+  expect(trace.summary.requestedBytes).toBe(trace.summary.bytesRead);
+  expect(trace.summary.bytesBeforeFirstDraw!).toBeLessThan(trace.summary.fileBytes!);
+  for (const type of ['request', 'read', 'job', 'decoded', 'upload', 'plan']) expect(trace.events.some(e => e.type === type)).toBeTruthy();
+  expect((await pixels(page)).scan).toBeGreaterThan(2000);
+});
+
+test('responsive workspace, drawer and automated accessibility checks', async ({ page }) => {
+  await page.goto('/');
+  await draw(page);
+  for (const width of [375, 768, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 850 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight)).toBe(true);
+    const canvas = page.locator('canvas');
+    const height = (await canvas.boundingBox())!.height;
+    expect(height).toBeGreaterThan(240);
+    if (width < 900) {
+      await page.click('#toggle');
+      expect((await canvas.boundingBox())!.height).toBeGreaterThan(height);
+      await page.click('#toggle');
+    }
+  }
+  await settled(page);
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(results.violations.map(v => [v.id, v.nodes.map(n => n.target)])).toEqual([]);
 });

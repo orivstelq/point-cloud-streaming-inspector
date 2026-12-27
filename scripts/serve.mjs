@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { dirname, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,7 +21,7 @@ createServer(async (request, response) => {
   response.setHeader('Referrer-Policy', 'no-referrer');
   response.setHeader('Content-Security-Policy',
     "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
-    "connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+    "connect-src 'self' https: http:; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
   if (request.headers.host !== `127.0.0.1:${port}` && request.headers.host !== `localhost:${port}`) {
     response.writeHead(403).end();
     return;
@@ -34,7 +34,7 @@ createServer(async (request, response) => {
     const url = new URL(request.url, `http://127.0.0.1:${port}`);
     const name = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname);
     const file = resolve(directory, `.${name}`);
-    if (!file.startsWith(directory + sep)) { response.writeHead(404).end(); return; }
+    if (!file.startsWith(directory + sep) || !(await realpath(file)).startsWith(directory + sep)) { response.writeHead(404).end(); return; }
     const entry = await stat(file);
     if (!entry.isFile()) { response.writeHead(404).end(); return; }
     const bytes = entry.size;

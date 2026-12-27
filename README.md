@@ -1,14 +1,16 @@
 # Point Cloud Streaming Inspector
 
-Inspect why a local point-cloud scan stays coarse as you move through it. See which octree chunks are resident, waiting for decode, below the detail threshold, or limited by the point-buffer budget. Scans stay in the browser and the local server listens on loopback.
+Open a COPC scan and find out why a region stays coarse. Inspect octree decisions, pick rendered samples, measure Cartesian distances and export the reads, worker jobs and buffer reservations behind a view.
 
-![Autzen Stadium with an octree chunk selected](docs/inspector.png)
+[Try the browser demo](https://orivstelq.github.io/point-cloud-streaming-inspector/demo/) · [Install the standalone build](INSTALL.md) · [Phone layout](docs/mobile.png)
 
-[Narrow viewport](docs/narrow.png)
+![Autzen Stadium by LAS classification, with the selected chunk and its streaming state](docs/workstation.png)
 
-## Run
+## Quickstart
 
-You need Git, Node.js 22.12 or newer with npm, and a browser with WebGL2 enabled.
+Unzip the [release](https://github.com/orivstelq/point-cloud-streaming-inspector/releases/tag/v1.0.0) and run `node scripts/serve.mjs` from its folder with Node.js 22.12 or later. Open [127.0.0.1:4173](http://127.0.0.1:4173) in a WebGL2 browser.
+
+For a source installation with Git and npm use
 
 ```sh
 git clone https://github.com/orivstelq/point-cloud-streaming-inspector.git
@@ -18,68 +20,32 @@ npm run build
 npm start
 ```
 
-Open [http://127.0.0.1:4173](http://127.0.0.1:4173). If port 4173 is in use, run `npm start -- --port 4180` and open [http://127.0.0.1:4180](http://127.0.0.1:4180).
-
 ## Inspect a scan
 
-1. The included Autzen Stadium sample opens at launch. Choose **Open sample** to reload it, or use **Open file** or drag and drop to read a local COPC `.laz` file.
-2. Drag to orbit, Shift-drag or right-drag to pan, and scroll to zoom. Press **F** to fit the scan.
-3. Under **Point-buffer budget**, choose **Low** (1 MiB) or use the slider. Lower **Target detail** to request finer spacing.
-4. In **Chunks**, choose **Limited** and select a row. Its bounds appear in the viewport. The inspector shows its point count, compressed byte range, projected spacing, latest event, and why it stayed coarse. If there are no limited chunks, zoom in or lower the budget further.
-5. Choose **Export trace** to download a JSON file containing read, decode, upload, eviction, selection, and frame events.
+1. Start with Autzen Stadium, drop a local COPC .laz file, press **O**, or choose **Open URL**. The browser reads local slices without uploading them. A remote server must support exact unencoded HTTP 206 responses. For cross-origin reads allow the app origin, expose Content-Range and expose ETag when available. Use a direct HTTPS URL on Pages. No redirects, embedded credentials or proxy.
+2. Drag to orbit, Shift-drag or right-drag to pan, scroll to zoom, or use two fingers to pinch and pan. Focus the viewport for arrows, Shift-arrows, plus and minus. **F** resets and fits. Phones have an **Inspector** toggle.
+3. Choose **Low** at 1 MiB, set a fine target and filter **Limited**. Select a row for bounds, inclusive byte range, projected spacing, priority and reason. Smaller spacing requests more detail. Switch to 24 MiB to check the same region. The list shows up to 120 entries per filter. Arrow keys and Enter select rows.
+4. Pick a point by clicking or tapping the scan. Enter picks at the center. **Measure** takes two rendered samples, then starts a new pair. Use **Clear** to discard them. Picks reflect current level of detail. Markers persist as references after the camera moves. Distances are Cartesian in source axes. XY is horizontal and ΔZ is signed B minus A. These are coordinate differences, not geodesics. Z is the stored axis even for geocentric data.
+5. Compare elevation, intensity, classification or RGB. Use RGB 8-bit only for values packed in the low byte. **Z ceiling** clips the display and picking while streaming continues unchanged. **Reset slice** restores the full view.
+6. Run **Dive-and-Orbit**, open **Streaming log**, then **Export trace**. Review [privacy guidance](SECURITY.md) before sharing.
 
-On touchscreens, drag to orbit and use two fingers to pan or pinch. With the canvas focused, use the arrow keys to orbit, Shift-arrow to pan, and **+** or **−** to zoom. Press **O** to open a file. Use Tab, arrow keys, and Enter in the chunk list. The list shows up to 120 matching entries.
+## Supported scope
 
-## Supported files and recovery
+COPC 1.0 over LAS 1.4, formats 6, 7 and 8 with layered LASzip v3 items. Format 6 has no RGB. NIR and extra bytes are decoded but not shown. No conversion, editing or reprojection. Unknown units stay in raw coordinates. Without exposed validators, a same-size remote replacement can escape detection. Only the 4,539,240-byte included demo can fall back to a full response, labeled in the inspector. Use **Retry scan** after network interruptions or **Retry graphics** after WebGL restoration.
 
-The app reads COPC 1.0 with LAS 1.4 and compressed point record formats 6, 7, and 8 using supported LASzip v3 items. It displays XYZ and RGB or intensity. It keeps source coordinates and vertical axis and rebases positions around the data bounds before converting to float32. The viewport does no coordinate system transformation. Elevation legend values are in source units. NIR and extra attribute bytes are decoded but are not visualized.
+See [architecture and limits](docs/architecture.md), [matched benchmark trials](docs/results.md), [historical results and offline comparison](docs/benchmark.md), [capability review](docs/gap-assessment.md) and [changelog](CHANGELOG.md).
 
-Unsupported files and invalid metadata show an error with a new file action. The renderer needs WebGL2. After a context loss, use **Retry graphics** once the browser restores it. Opening or closing another scan terminates the old worker and releases the old point buffers. Remote URLs, conversion, measurement, and annotations are outside v0.1.
-
-Per-file limits are a depth of 30, 150,000 discovered nodes, 1 MiB per hierarchy page, 12 MiB per range, 24 MiB of decoded LAS record bytes per chunk, and 256 extra record bytes per point. A single point job must also fit the 24 MiB staging allowance. The app validates offsets, overlaps, hierarchy keys, declared lengths, layer sizes, and decoded positions. LAZ has no per-chunk checksum, so well-formed-looking corruption can escape these checks.
-
-## Streaming and measurement
-
-- The worker reads just the LAS header and required VLRs, then the root hierarchy page. Child pages and compressed chunks are read only when requested. The source emits a read event for each returned buffer or response.
-- The scheduler frustum-culls each octree box against the scan bounds and projects the COPC spacing at that level into CSS pixels. It refines above 115% of the target and coarsens below 80%. Coarse ancestors are prioritized and remain drawable with finer points because COPC levels contain distinct points. Cached buffers with lower priority are evicted when capacity is required. The planner skips a chunk that cannot fit until demand or capacity changes.
-- The work queue holds up to 24 entries. There is one in-flight range/decode job per session. Camera changes reprioritize the queue, abort obsolete reads where possible, and discard obsolete results. The worker also checks for cancellation between batches of decoded points. Every upload is gated by the session and current demand. At most 4 MiB of point data is submitted to WebGL per animation frame.
-- **Bytes read** is the sum of payload bytes actually returned through the source, including repeated reads. It measures bytes delivered to the app and does not measure operating-system cache traffic. First-draw bytes are the running sum at the first frame with a point draw submission.
-- **Point-buffer capacity** is the size requested for live WebGL point buffers, including partially filled buffers. Each packed point costs 16 bytes. Reserved bytes are admitted work that has yet to allocate its point buffer. Allocated plus reserved must stay at or below the selected budget.
-- **Staging** in the trace is the conservative per-job reservation for the JS compressed range, its app-controlled copy in WebAssembly, one decoder record slot, and the packed output transferred to the renderer. It remains charged through upload or discard. Hierarchy and rendering auxiliaries are independent of the point budget. Peak WebAssembly heap is the largest linear memory observed on a completed decode. It includes the charged copy and scratch slot. The app cannot measure browser copies, actual driver residency, or process RSS.
-- **Points submitted for drawing** adds up the counts sent to WebGL that frame. It does not count visible pixels or completed GPU draws. The frame metric is the median interval between the last 120 animation callbacks. The trace keeps the latest 8,192 events, with cumulative counters for the session and up to 3,600 movement intervals per replay.
-
-The parser follows the [COPC specification](https://copc.io/). The app uses [laz-perf](https://github.com/hobuinc/laz-perf) for LAZ decoding. See [sample and fixture provenance](docs/sample.md) and [license notices](LICENSES/).
-
-## Browser checks and replay
-
-Build and run the test suites from the checkout:
+## Verify from source
 
 ```sh
 npm test
 npm run build
+npm audit
 npx playwright install chromium
 npm run test:browser
+npm run package
 ```
 
-Set `CHROME_CHANNEL=chrome` to use an installed Chrome. CI installs Chromium and runs the same production smoke tests. Unit tests cover range and hierarchy validation, the scheduler and budget, coordinate rebasing, telemetry, and the replay math. Browser checks exercise the full picker and drop workflows with a synthetic format-8 survey file, nonblank GPU pixels, a budget change, a selection, trace export, stale worker results, narrow layout, and WebGL recovery.
+Set CHROME_CHANNEL=chrome to reuse installed Chrome or ENGINE=webkit for Playwright WebKit. The test suite reads pixels, compares exact attributes against independent fixtures, exercises recovery and runs axe WCAG A/AA rules. Packaging uses npm with SBOM support and Info-ZIP. The asset includes a runtime CycloneDX inventory and a SHA-256 manifest.
 
-To reproduce the benchmark using an installed Google Chrome, fetch the public benchmark COPC once, start the built app, then run the replay in another terminal:
-
-```sh
-node scripts/fetch-benchmark.mjs
-npm start
-```
-
-```sh
-npm run benchmark -- .datasets/icechip-example.copc.laz /tmp/pcsi-benchmark
-```
-
-The runner verifies the dataset checksum, opens it through the ordinary file input, and performs the same **Dive-and-Orbit** at 4 MiB and 64 MiB. It checks the budget and session invariants and saves raw data in the output folder. See the [benchmark results](docs/benchmark.md).
-
-[Compare saved benchmark summaries](docs/benchmark.md#compare-saved-reports) offline without Chrome or the scan. Try the synthetic reports from the checkout.
-
-```sh
-npm run --silent benchmark:compare -- test/fixtures/benchmark/baseline.json test/fixtures/benchmark/candidate.json
-```
-
-Use `npm run package` after building to assemble the versioned archive and its checksum. The packaging script uses the system `zip` command.
+Project code is [MIT licensed](LICENSE). Autzen Stadium is a [CC BY 4.0 derivative](docs/sample.md) of data from Watershed Sciences and PDAL contributors. See [third-party notices](NOTICE.md).

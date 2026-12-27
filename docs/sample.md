@@ -12,4 +12,8 @@ The source was [the Hobu COPC mirror](https://hobu-lidar.s3.amazonaws.com/autzen
 
 ## Runtime dependencies
 
-The app ships the Apache-2.0 laz-perf 0.0.7 WebAssembly decoder and worker glue. It serves Inter and IBM Plex Mono locally under the SIL Open Font License. The corresponding texts are in [LICENSES](../LICENSES).
+The app ships the Apache-2.0 laz-perf 0.0.7 WebAssembly decoder and worker glue. Version 1 uses system fonts and preserves the historical Inter and IBM Plex Mono notices. The corresponding texts are in [LICENSES](../LICENSES).
+
+## Known triangle references
+
+The three triangle files use the independent lazrs 0.9.0 encoder. Regenerate them with the command in scripts/reference.py. The root contains two points, (95000000, −84000000, 72000000) and (95000003, −83999996, 72000012) in metres. Classes are 2 and 6, intensities 4321 and 65535. Formats 7 and 8 contain RGB (123,456,65432) and (124,457,65433). Format 8 also contains NIR 778. The expected XY, ΔZ and XYZ lengths are 5, 12 and 13. Format 6 uses offset 806 and 96 compressed bytes, format 7 uses 812 and 113, format 8 uses 812 and 119. Each root page is 32 bytes at 976, 999 or 1005 respectively.
