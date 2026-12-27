@@ -17,6 +17,9 @@ const entries = ['dist/index.html', 'dist/favicon.svg', 'dist/samples/autzen.cop
   'docs/workstation.png', 'docs/mobile.png', 'docs/architecture.md', 'docs/sample.md', 'docs/results.md',
   'docs/benchmark.md', 'docs/gap-assessment.md'];
 try {
+  for (const build of ['baseline', 'candidate']) {
+    for (const trial of [1, 2]) entries.push('docs/trials/' + build + '-' + trial + '.json');
+  }
   for (const asset of await readdir('dist/assets')) {
     if (!/^[\w.-]+\.(js|css|wasm)$/.test(asset)) throw new Error('Unexpected build file ' + asset);
     entries.push('dist/assets/' + asset);

@@ -55,14 +55,15 @@ test('production sample draws real pixels, uses only loopback, and reacts to a l
 });
 
 test('keyboard file picker opens a different local scan, highlights a chunk and exports a real trace', async ({ page, browserName }) => {
+  // Arm browser-side file chooser interception before navigation and focus changes.
+  const chooser = page.waitForEvent('filechooser');
   await page.goto('/?empty');
   await page.getByRole('button', { name: 'Open sample' }).focus();
   await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
   const open = page.getByRole('button', { name: /Open file/ }).first();
   await expect(open).toBeFocused();
   expect(await open.evaluate(element => element.matches(':focus-visible'))).toBe(true);
-  const chooser = page.waitForEvent('filechooser');
-  await page.keyboard.press('o');
+  await open.press('o');
   await (await chooser).setFiles(scan);
   await settled(page);
   await draw(page);
