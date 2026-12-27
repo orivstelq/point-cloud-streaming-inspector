@@ -20,14 +20,19 @@ export class Camera {
   pose: Pose = { target: [0, 0, 0], distance: 10, yaw: -0.95, pitch: 0.66 };
   overview: Pose = this.pose;
   extent = 10;
+  private bounds?: Box;
+  // Keep historical workloads comparable even when the initial framing changes.
+  benchmarkFraming = false;
   width = 1;
   height = 1;
 
   fit(box: Box) {
+    this.bounds = box;
     this.extent = Math.max(Math.hypot(...sub(box.max, box.min)), 0.01);
     const target = midpoint(box);
     target[2] = box.min[2] + (box.max[2] - box.min[2]) * 0.4;
-    this.overview = { target, yaw: -1.14, pitch: 0.67, distance: this.fitDistance() };
+    this.overview = { target, yaw: -1.14, pitch: 0.67, distance: this.extent };
+    this.overview.distance = this.fitDistance();
     this.reset();
   }
   resize(width: number, height: number) {
@@ -40,7 +45,15 @@ export class Camera {
     if (fitted) this.reset();
   }
   private fitDistance() {
-    return this.extent * 1.08 * Math.max(1, 1.23 * this.height / this.width);
+    if (!this.bounds || this.benchmarkFraming) return this.extent * 1.08 * Math.max(1, 1.23 * this.height / this.width);
+    const { right, up, back, sx, f } = this.view(this.overview);
+    let distance = this.extent * .1;
+    for (let bits = 0; bits < 8; bits++) {
+      const corner = [0, 1, 2].map(i => (bits & (1 << i) ? this.bounds!.max : this.bounds!.min)[i]) as Vec3;
+      const v = sub(corner, this.overview.target);
+      distance = Math.max(distance, dot(v, back) + 1.08 * Math.max(Math.abs(dot(v, right) * sx), Math.abs(dot(v, up) * f)));
+    }
+    return distance;
   }
   reset() { this.pose = { ...this.overview }; }
   orbit(dx: number, dy: number) {
@@ -56,8 +69,8 @@ export class Camera {
     this.pose.distance = Math.min(this.extent * 20,
       Math.max(this.extent / 16000, this.pose.distance * Math.exp(delta * 0.0014)));
   }
-  view() {
-    const { target, distance, yaw, pitch } = this.pose;
+  view(pose = this.pose) {
+    const { target, distance, yaw, pitch } = pose;
     const back: Vec3 = [Math.cos(yaw) * Math.cos(pitch), Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch)];
     const eye = add(target, mul(back, distance));
     const right = unit(cross([0, 0, 1], back));

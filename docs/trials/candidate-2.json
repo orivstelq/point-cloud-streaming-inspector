@@ -1,0 +1,216 @@
+{
+  "dataset": {
+    "name": "icechip-example.copc.laz",
+    "sizeBytes": 191328214,
+    "sha256": "3a455e9b006bb1f1a93a49daf208bd2ac5190d3bcd58ea22622f0ca704fa2f5e",
+    "points": 43612476
+  },
+  "hardware": {
+    "machine": "darwin",
+    "osRelease": "27.3.0",
+    "arch": "arm64",
+    "cpu": "Apple M2",
+    "logicalCpus": 8,
+    "memoryBytes": 8589934592
+  },
+  "browser": "159.0.8154.113",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "deviceScaleFactor": 1,
+  "detailPx": 1.5,
+  "budgetsMiB": [
+    4,
+    64
+  ],
+  "headed": false,
+  "cache": "Warm OS file cache: a sequential SHA-256 scan before launch. Fresh browser context and worker for each budget.",
+  "intervalMethod": "Successive requestAnimationFrame timestamps during the dive and orbit, excluding the opening hold and settle period. Nearest-rank percentiles.",
+  "runs": [
+    {
+      "budgetMiB": 4,
+      "dataset": "icechip-example.copc.laz",
+      "session": 1,
+      "status": "limited",
+      "message": "",
+      "fileBytes": 191328214,
+      "filePoints": 43612476,
+      "pointFormat": 6,
+      "recordLength": 36,
+      "origin": [
+        1597029.7723147096,
+        -5766880.518335155,
+        2219533.7812469727
+      ],
+      "source": "file",
+      "sampleDownloaded": false,
+      "requestedBytes": 5997729,
+      "metadataBytesRead": 1336,
+      "hierarchyBytesRead": 44544,
+      "residentPoints": 174386,
+      "uploadMs": 8.200000017881393,
+      "decodeMs": 632.8000000864267,
+      "cancellations": 5,
+      "mode": "elevation",
+      "pointSize": 1.55,
+      "slicePercent": 100,
+      "picks": [],
+      "bytesRead": 5997729,
+      "rangeReads": 91,
+      "pointsSubmitted": 174295,
+      "peakPointsSubmitted": 174474,
+      "firstDrawMs": 60.5,
+      "bytesBeforeFirstDraw": 220186,
+      "evictions": 58,
+      "charge": {
+        "allocated": 4185264,
+        "reserved": 0,
+        "staged": 0,
+        "limit": 4194304,
+        "stageLimit": 25165824,
+        "peakAllocated": 4190544,
+        "peakCommitted": 4190544,
+        "peakStaged": 3300708,
+        "wasmHeap": 6619136
+      },
+      "invariant": {
+        "budgetOverruns": 0,
+        "staleUploads": 0
+      },
+      "queue": 0,
+      "inFlight": 0,
+      "knownNodes": 1392,
+      "wanted": 40,
+      "resident": 17,
+      "limited": 24,
+      "detailPx": 1.5,
+      "pose": {
+        "target": [
+          -38478.72885948503,
+          -17312.36963234485,
+          -35973.421538017166
+        ],
+        "distance": 4122.295728773775,
+        "yaw": 0.1100000000000001,
+        "pitch": 1.0099999999999998
+      },
+      "replayFocus": [
+        -38478.72885948503,
+        -17312.36963234485,
+        -35973.421538017166
+      ],
+      "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+      "viewport": {
+        "width": 1084,
+        "height": 508,
+        "dpr": 1
+      },
+      "replay": {
+        "start": 217.70000000298023,
+        "stopped": 5281.7,
+        "completed": 5281.7,
+        "result": "point-buffer budget",
+        "settleMs": 0,
+        "frameIntervals": {
+          "count": 276,
+          "p50": 16.699999999999818,
+          "p95": 16.799999999999272,
+          "p99": 16.800000000000182
+        }
+      }
+    },
+    {
+      "budgetMiB": 64,
+      "dataset": "icechip-example.copc.laz",
+      "session": 1,
+      "status": "ready",
+      "message": "",
+      "fileBytes": 191328214,
+      "filePoints": 43612476,
+      "pointFormat": 6,
+      "recordLength": 36,
+      "origin": [
+        1597029.7723147096,
+        -5766880.518335155,
+        2219533.7812469727
+      ],
+      "source": "file",
+      "sampleDownloaded": false,
+      "requestedBytes": 11553828,
+      "metadataBytesRead": 1336,
+      "hierarchyBytesRead": 44544,
+      "residentPoints": 1660019,
+      "uploadMs": 11.499999970197678,
+      "decodeMs": 1027.7999998927116,
+      "cancellations": 2,
+      "mode": "elevation",
+      "pointSize": 1.55,
+      "slicePercent": 100,
+      "picks": [],
+      "bytesRead": 11553828,
+      "rangeReads": 113,
+      "pointsSubmitted": 1083602,
+      "peakPointsSubmitted": 1142147,
+      "firstDrawMs": 48,
+      "bytesBeforeFirstDraw": 220186,
+      "evictions": 0,
+      "charge": {
+        "allocated": 39840456,
+        "reserved": 0,
+        "staged": 0,
+        "limit": 67108864,
+        "stageLimit": 25165824,
+        "peakAllocated": 39840456,
+        "peakCommitted": 39840456,
+        "peakStaged": 3300708,
+        "wasmHeap": 6619136
+      },
+      "invariant": {
+        "budgetOverruns": 0,
+        "staleUploads": 0
+      },
+      "queue": 0,
+      "inFlight": 0,
+      "knownNodes": 1392,
+      "wanted": 40,
+      "resident": 100,
+      "limited": 0,
+      "detailPx": 1.5,
+      "pose": {
+        "target": [
+          -38478.72885948503,
+          -17312.36963234485,
+          -35973.421538017166
+        ],
+        "distance": 4122.295728773775,
+        "yaw": 0.1100000000000001,
+        "pitch": 1.0099999999999998
+      },
+      "replayFocus": [
+        -38478.72885948503,
+        -17312.36963234485,
+        -35973.421538017166
+      ],
+      "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+      "viewport": {
+        "width": 1084,
+        "height": 508,
+        "dpr": 1
+      },
+      "replay": {
+        "start": 144.90000000596046,
+        "stopped": 5209.4,
+        "completed": 5209.4,
+        "result": "detail target reached",
+        "settleMs": 0,
+        "frameIntervals": {
+          "count": 276,
+          "p50": 16.699999999999818,
+          "p95": 16.700000000000728,
+          "p99": 16.800000000000182
+        }
+      }
+    }
+  ]
+}

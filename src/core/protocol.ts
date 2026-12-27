@@ -11,7 +11,7 @@ type Payload =
   | { kind: 'opened'; header: Header; entries: NodeInfo[] }
   | { kind: 'read'; note: ReadNote }
   | { kind: 'decode'; id: number; node: string }
-  | { kind: 'decoded'; id: number; node: string; data: ArrayBuffer; wasmBytes: number; ms: number; focus?: Vec3 }
+  | { kind: 'decoded'; id: number; node: string; classes: number[]; data: ArrayBuffer; wasmBytes: number; ms: number; focus?: Vec3 }
   | { kind: 'page'; id: number; entries: NodeInfo[] }
   | { kind: 'cancelled'; id: number }
   | { kind: 'error'; id?: number; message: string };

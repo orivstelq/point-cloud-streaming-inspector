@@ -1,3 +1,4 @@
+import type { Mode, Pick } from './inspection';
 import { Camera, divePose, type View } from './camera';
 import { nodeBounds, ROOT, type Header, type NodeInfo, type Vec3 } from './copc';
 import { Hierarchy } from './hierarchy';
@@ -29,6 +30,7 @@ export class Inspector {
   private resident = new Set<string>();
   private serial = 0;
   private session = 0;
+  revision = 0;
   private previousFrame = 0;
   private lastPlan = -Infinity;
   private dirty = true;
@@ -43,9 +45,35 @@ export class Inspector {
   trace?: Telemetry;
   ledger = new Ledger(24 * MiB);
   detail = 3;
-  rgb = false;
+  classes = new Set<number>();
+  mode: Mode = 'elevation';
+  pointSize = 2;
+  slice = 100;
+  boundsVisible = true;
+  picks: Pick[] = [];
+  private repaint = true;
+  private residentPoints = 0;
+  private watchdog?: number;
+
+  get ceiling() {
+    if (!this.header || this.slice === 100) return 1e30;
+    const { min, max } = this.header.bounds;
+    return min[2] + (max[2] - min[2]) * this.slice / 100;
+  }
+  refresh() { this.repaint = true; this.onChange?.(); }
+  pick(x: number, y: number, measuring: boolean) {
+    if (!this.header || !this.renderer) return;
+    const view = this.camera.view();
+    const hit = this.renderer.pick(view, [...this.drawChunks(view)], this.mode, this.pointSize, this.ceiling, x, y);
+    if (!hit) return;
+    this.picks = measuring && this.picks.length === 1 ? [this.picks[0], hit] : [hit];
+    this.event('pick', { node: hit.node, note: 'Point ' + hit.index });
+    this.refresh();
+    return hit;
+  }
   selected?: string;
   get isReplaying() { return this.replay !== undefined && this.replay.stopped === undefined; }
+  get inputKind() { return this.lastInput?.input.kind; }
   get canRetry() { return this.lastInput !== undefined; }
   get gpu() { return this.renderer?.description; }
   get queue() { return this.demand?.queue.filter(c => c.node.id !== this.active?.node.id).length ?? 0; }
@@ -60,11 +88,13 @@ export class Inspector {
     this.initializeGraphics();
     canvas.addEventListener('webglcontextlost', event => {
       event.preventDefault();
+      this.event('context-lost');
       this.lost = true;
       this.fail('WebGL context lost. Retry graphics after the browser restores it.', true);
       this.renderer = undefined;
     });
     canvas.addEventListener('webglcontextrestored', () => {
+      this.event('context-restored');
       this.lost = false;
       this.message = 'WebGL is available again. Retry graphics to reopen the scan.';
       this.onChange?.();
@@ -100,7 +130,9 @@ export class Inspector {
     if (this.status === 'graphics') this.initializeGraphics();
     if (this.renderer && this.lastInput) {
       const { input, name, bytes } = this.lastInput;
+      const recovered = this.trace?.history().filter(e => e.type.startsWith('context-'));
       this.open(input, name, bytes);
+      for (const e of recovered ?? []) this.event(e.type, { time: e.time, note: 'Prior graphics session' });
     } else this.onChange?.();
   }
 
@@ -146,6 +178,12 @@ export class Inspector {
 
   private release() {
     ++this.session;
+    clearTimeout(this.watchdog);
+    this.classes.clear();
+    this.picks = [];
+    this.slice = 100;
+    this.residentPoints = 0;
+    this.repaint = true;
     this.worker?.terminate();
     this.worker = undefined;
     for (const buffer of this.buffers.values()) this.renderer?.release(buffer);
@@ -211,7 +249,8 @@ export class Inspector {
   choose(id?: string) {
     const node = id ? this.hierarchy?.nodes.get(id) : undefined;
     this.selected = node?.id;
-    this.renderer?.highlight(node && this.header ? nodeBounds(this.header, node.key) : undefined);
+    this.repaint = true;
+    this.renderer?.highlight(this.boundsVisible && node && this.header ? nodeBounds(this.header, node.key) : undefined);
     if (node) this.event('inspect', { node: node.id, reason: this.state(node.id)?.reason });
     this.onChange?.();
   }
@@ -223,6 +262,7 @@ export class Inspector {
       this.hierarchy = new Hierarchy(result.header);
       this.hierarchy.insert(result.entries, result.header.root);
       this.header = result.header;
+      if (result.header.format === 6 && this.mode.startsWith('rgb')) this.mode = 'intensity';
       this.camera.fit(result.header.bounds);
       this.renderer?.setDataset(result.header);
       this.status = 'streaming';
@@ -230,12 +270,13 @@ export class Inspector {
       this.dirty = true;
       this.onChange?.();
     } else if (result.kind === 'read') {
-      this.event('read', { read: result.note, node: result.note.node, time: result.time });
+      this.event(result.note.phase === 'request' ? 'request' : 'read', { read: result.note, node: result.note.node, time: result.time });
     } else if (result.kind === 'error' && result.id === undefined) {
       this.fail(result.message);
     } else if ('id' in result && this.active && this.active.id === result.id) {
       const active = this.active;
       if (result.kind === 'decode') {
+        this.watchdog = window.setTimeout(() => this.fail('Decode timed out. Check the compressed scan.'), 30000);
         this.event('decode', { node: result.node, reason: 'decoding', time: result.time });
       } else if (result.kind === 'cancelled' || active.cancelled) {
         this.finish();
@@ -250,6 +291,8 @@ export class Inspector {
         if (result.node !== active.node.id || result.data.byteLength !== pointBytes(active.node)) {
           throw new Error('The decoder returned an unexpected point buffer length.');
         }
+        clearTimeout(this.watchdog);
+        for (const id of result.classes) this.classes.add(id);
         active.data = result.data;
         this.event('decoded', { node: result.node, reason: 'uploading', wasm: result.wasmBytes, ms: result.ms, time: result.time });
         this.focus ??= result.focus;
@@ -273,6 +316,7 @@ export class Inspector {
   private evict(chunk: GpuChunk) {
     this.renderer?.release(chunk);
     this.ledger.release(chunk.bytes);
+    this.residentPoints -= chunk.node.count;
     this.resident.delete(chunk.node.id);
     this.buffers.delete(chunk.node.id);
     this.event('evict', { node: chunk.node.id, reason: 'evicted', bytes: chunk.bytes });
@@ -282,6 +326,7 @@ export class Inspector {
   private updatePlan(view: View) {
     this.dirty = false;
     this.demand = this.planner.plan(this.hierarchy!, this.header!, view, this.detail, this.ledger.limit, this.resident);
+    this.event('plan', { wanted: this.wantedCount, limited: this.limitedCount, pose: structuredClone(this.camera.pose) });
     if (this.active && !this.demand.permitted.has(this.active.node.id)) {
       this.cancel(this.demand.limited.get(this.active.node.id) ?? 'view-changed');
     }
@@ -302,6 +347,7 @@ export class Inspector {
   }
 
   private finish() {
+    clearTimeout(this.watchdog);
     this.active = undefined;
     this.ledger.finish();
     this.dirty = true;
@@ -312,7 +358,7 @@ export class Inspector {
     const next = this.demand?.queue[0];
     if (!next) return;
     const { node } = next;
-    for (const chunk of this.evictionOrder()) {
+    if (this.ledger.allocated + pointBytes(node) > this.ledger.limit) for (const chunk of this.evictionOrder()) {
       if (this.ledger.allocated + pointBytes(node) <= this.ledger.limit) break;
       if (!this.demand!.permitted.has(chunk.node.id)) this.evict(chunk);
     }
@@ -331,11 +377,13 @@ export class Inspector {
     }
     if (!acceptsSession(this.session, active.session)) throw new Error('A superseded session reached the upload boundary.');
     const bytes = Math.min(UPLOAD_FRAME_CAP, active.data.byteLength - active.sent);
+    const start = performance.now();
     this.renderer.upload(active.buffer, active.data, active.sent, bytes);
     active.sent += bytes;
-    this.event('upload', { node: active.node.id, bytes, reason: 'uploading', sourceSession: active.session });
+    this.event('upload', { ms: performance.now() - start, node: active.node.id, bytes, reason: 'uploading', sourceSession: active.session });
     if (active.sent === active.data.byteLength) {
       this.buffers.set(active.node.id, active.buffer);
+      this.residentPoints += active.node.count;
       this.resident.add(active.node.id);
       this.finish();
     }
@@ -353,6 +401,13 @@ export class Inspector {
         this.dirty = true;
         if (seconds >= 5.05) this.stopReplay(now);
       }
+      if (!this.dirty && !this.repaint && !this.isReplaying && !this.active && !this.demand?.pending) {
+        this.previousFrame = 0;
+        return;
+      }
+      this.revision++;
+      this.repaint = false;
+      if (!this.header) this.dirty = false;
       const view = this.camera.view();
       if (this.header && this.hierarchy) {
         if (this.dirty && (now - this.lastPlan >= 40 || this.active?.data || !this.active)) {
@@ -364,7 +419,7 @@ export class Inspector {
         this.status = this.active || this.dirty || this.demand?.pending ? 'streaming' : this.limitedCount ? 'limited' : 'ready';
         this.checkReplay(now);
       }
-      const points = this.renderer.draw(view, this.drawChunks(view), this.rgb, this.header?.count && this.header.count < 2_000_000 ? 2.05 : 1.55);
+      const points = this.renderer.draw(view, this.drawChunks(view), this.mode, this.pointSize, this.ceiling);
       if (this.trace && this.header) {
         this.event('frame', { points, interval: this.previousFrame ? now - this.previousFrame : undefined, moving });
         this.previousFrame = now;
@@ -396,13 +451,16 @@ export class Inspector {
     else if (node.count < 0) reason = this.demand?.wanted.has(id) ? 'hierarchy' : 'below-detail';
     else if (!node.count) reason = 'empty';
     else reason = this.demand?.permitted.has(id) ? 'queued' : 'below-detail';
-    return { node, pixels, reason };
+    return { node, pixels, reason, resident: this.resident.has(id), priority: this.demand?.wanted.get(id)?.priority,
+      bounds: nodeBounds(this.header, node.key) };
   }
 
   nodes(filter: string, maximum = 120) {
     if (!this.hierarchy) return [];
     const items: ChunkState[] = [];
-    const ids = filter === 'view' ? this.demand?.wanted.keys() ?? [] : this.hierarchy.nodes.keys();
+    const ids = filter === 'view' ? this.demand?.wanted.keys() ?? [] :
+      filter === 'resident' ? this.resident : filter === 'limited' ? this.demand?.limited.keys() ?? [] :
+      filter === 'queue' ? this.demand?.queue.map(c => c.node.id) ?? [] : this.hierarchy.nodes.keys();
     for (const id of ids) {
       const state = this.state(id);
       if (!state || (filter === 'resident' && !this.resident.has(id)) ||
@@ -445,6 +503,10 @@ export class Inspector {
       dataset: this.trace?.dataset, session: this.trace?.session, status: this.status, message: this.message,
       fileBytes: this.header?.size ?? this.lastInput?.bytes, filePoints: this.header?.count,
       pointFormat: this.header?.format, recordLength: this.header?.length, origin: this.header?.origin,
+      source: this.lastInput?.input.kind, sampleDownloaded: this.trace?.full, requestedBytes: this.trace?.requested,
+      metadataBytesRead: this.trace?.metadata, hierarchyBytesRead: this.trace?.hierarchy,
+      residentPoints: this.residentPoints, uploadMs: this.trace?.uploadMs, decodeMs: this.trace?.decodeMs,
+      cancellations: this.trace?.cancellations, mode: this.mode, pointSize: this.pointSize, slicePercent: this.slice, picks: this.picks,
       bytesRead: this.trace?.bytes ?? 0, rangeReads: this.trace?.reads ?? 0,
       pointsSubmitted: this.trace?.points ?? 0, peakPointsSubmitted: this.trace?.peakPoints ?? 0,
       firstDrawMs: this.trace?.firstDraw && this.trace.firstDraw.time - this.trace.started,
@@ -466,7 +528,7 @@ export class Inspector {
   }
 
   exportTrace() {
-    return { schema: 1, version: '0.1.0', clock: 'performance.timeOrigin + performance.now() in milliseconds',
+    return { schema: 2, version: '1.0.0', clock: 'performance.timeOrigin + performance.now() in milliseconds',
       summary: this.snapshot(), movementFrameIntervalsMs: this.trace?.moveFrames ?? [], events: this.trace?.history() ?? [] };
   }
 

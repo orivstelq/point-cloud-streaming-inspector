@@ -1,5 +1,4 @@
 const paths = {
-  brand: '<path d="m12 2 9 5v10l-9 5-9-5V7l9-5Z"/><path d="m3 7 9 5 9-5m-9 5v10M7.5 4.5l9 5v5l-4.5 2.5-4.5-2.5v-5l9-5"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   cube: '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5m-8 4.5v9"/>',
   download: '<path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
@@ -13,10 +12,7 @@ const paths = {
   activity: '<path d="M2 12h4l3-7 4 14 3-7h6"/>',
   sliders: '<path d="M5 3v5m0 4v9m7-18v11m0 4v3m7-18v3m0 4v11M2 8h6m1 6h6m1-8h6"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5"/>',
-  grid: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M9 4v16m6-16v16M4 15h16"/>',
   database: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.6 3.6 3 8 3s8-1.4 8-3V5M4 12c0 1.6 3.6 3 8 3s8-1.4 8-3"/>',
-  arrow: '<path d="M5 12h14m-6-6 6 6-6 6"/>',
-  shield: '<path d="M12 21c5-2 8-5.2 8-10V5l-8-3-8 3v6c0 4.8 3 8 8 10Z"/><path d="m9 12 2 2 4-4"/>',
   warning: '<path d="M12 4 2.6 20h18.8L12 4Zm0 6v3m0 3v.1"/>',
 } as const;
 

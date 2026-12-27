@@ -4,6 +4,7 @@ export class Hierarchy {
   readonly nodes = new Map<string, NodeInfo>();
   readonly children = new Map<string, string[]>();
   private ranges: Span[] = [];
+  private unresolved = 0;
   private totalPoints = 0;
 
   constructor(private readonly header: Header) {}
@@ -22,6 +23,8 @@ export class Hierarchy {
       points += Math.max(node.count, 0);
     }
     if (points > this.header.count) throw new Error('Hierarchy point counts exceed the file’s total.');
+    const unresolved = this.unresolved - Number(Boolean(old)) + entries.filter(n => n.count === -1).length;
+    if (!unresolved && points !== this.header.count) throw new Error('Incomplete hierarchy point total.');
     // Page pointers participate in overlap checks as soon as they are discovered.
     const spans = [...this.ranges, ...entries.filter(n => n.count !== 0), ...(!old ? [page] : [])];
     spans.sort((a, b) => a.offset - b.offset);
@@ -32,6 +35,7 @@ export class Hierarchy {
     }
     this.ranges = spans;
     this.totalPoints = points;
+    this.unresolved = unresolved;
     for (const node of entries) {
       this.nodes.set(node.id, node);
       if (node.id === ROOT || (old && node.id === replacing)) continue;

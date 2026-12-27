@@ -32,8 +32,14 @@ try {
   for (const mib of budgets) {
     const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
     const page = await context.newPage();
-    await page.goto(new URL('?empty', base).href);
+    await page.goto(new URL('?empty&benchmark', base).href);
     await page.waitForFunction(() => Boolean(window.inspector));
+    // Freeze drawing geometry across workstation layout changes.
+    await page.addStyleTag({ content: '#canvas { width:1084px !important; height:508px !important; }' });
+    await page.waitForFunction(() => window.inspector.snapshot().viewport.width === 1084 &&
+      window.inspector.snapshot().viewport.height === 508);
+    const size = page.locator('#size');
+    if (await size.count()) await size.evaluate(input => { input.value = '1.55'; input.dispatchEvent(new Event('input')); });
     await page.evaluate(({ mib, detail }) => { window.inspector.setBudget(mib); window.inspector.setDetail(detail); }, { mib, detail });
     await page.locator('input[type=file]').setInputFiles(resolve(file));
     await page.waitForFunction(() => {

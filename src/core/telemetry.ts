@@ -1,12 +1,12 @@
 import type { ReadNote } from './source';
 import type { Reason } from './scheduler';
 
-export type EventName = 'open' | 'header' | 'read' | 'queued' | 'job' | 'decode' | 'decoded' | 'page' |
+export type EventName = 'request' | 'context-lost' | 'context-restored' | 'pick' | 'plan' | 'open' | 'header' | 'read' | 'queued' | 'job' | 'decode' | 'decoded' | 'page' |
   'upload' | 'evict' | 'discard' | 'budget' | 'detail' | 'error' | 'replay-start' | 'camera-stop' |
   'converged' | 'limited' | 'frame' | 'close' | 'inspect';
 export type TraceEvent = {
   type: EventName; time: number; session: number; node?: string; reason?: Reason | string;
-  read?: ReadNote; points?: number; interval?: number; moving?: boolean; note?: string;
+  pose?: import('./camera').Pose; wanted?: number; limited?: number; read?: ReadNote; points?: number; interval?: number; moving?: boolean; note?: string;
   bytes?: number; ms?: number; queue?: number; allocated?: number; reserved?: number; staged?: number;
   limit?: number; wasm?: number; sourceSession?: number;
 };
@@ -20,6 +20,13 @@ export class Telemetry {
   readonly started = performance.timeOrigin + performance.now();
   bytes = 0;
   reads = 0;
+  requested = 0;
+  full = false;
+  metadata = 0;
+  hierarchy = 0;
+  cancellations = 0;
+  uploadMs = 0;
+  decodeMs = 0;
   firstDraw?: { time: number; bytes: number; points: number };
   points = 0;
   peakPoints = 0;
@@ -39,7 +46,17 @@ export class Telemetry {
       this.latest.set(event.node, event);
       if (this.latest.size > LATEST_CAP) this.latest.delete(this.latest.keys().next().value!);
     }
-    if (event.read) { this.bytes += event.read.bytes; this.reads++; }
+    if (type === 'request') this.requested += event.read?.bytes ?? 0;
+    if (type === 'read' && event.read) {
+      this.bytes += event.read.bytes;
+      this.reads++;
+      if (event.read.phase === 'full') this.full = true;
+      else if (event.read.kind === 'hierarchy') this.hierarchy += event.read.bytes;
+      else if (event.read.kind !== 'chunk') this.metadata += event.read.bytes;
+    }
+    if (type === 'discard' && event.reason !== 'malformed') this.cancellations++;
+    if (type === 'decoded') this.decodeMs += event.ms ?? 0;
+    if (type === 'upload') this.uploadMs += event.ms ?? 0;
     if (type === 'evict') this.evictions++;
     if (type === 'upload' && event.sourceSession !== event.session) this.staleUploads++;
     if (event.wasm) this.maxWasm = Math.max(this.maxWasm, event.wasm);
@@ -60,7 +77,7 @@ export class Telemetry {
     const output: TraceEvent[] = [];
     for (let i = 0; i < this.events.length && output.length < limit; i++) {
       const event = this.events[(this.index + this.events.length - 1 - i) % this.events.length];
-      if (!['frame', 'read', 'queued'].includes(event.type)) output.push(event);
+      if (!['frame', 'request', 'plan', 'queued'].includes(event.type)) output.push(event);
     }
     return output;
   }

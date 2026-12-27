@@ -11,7 +11,7 @@ export const pointBytes = (n: NodeInfo) => Math.max(0, n.count) * POINT_BYTES;
 export const stageBytes = (n: NodeInfo) => n.count > 0 ? 2 * n.bytes + pointBytes(n) + 512 : n.bytes;
 export type Reason = 'outside-view' | 'below-detail' | 'hierarchy' | 'empty' | 'queued' | 'reading' | 'decoding' |
   'uploading' | 'resident' | 'cached' | 'budget-limited' | 'staging-limit' | 'evicted' | 'view-changed' | 'malformed';
-export type Candidate = { node: NodeInfo; pixels: number };
+export type Candidate = { node: NodeInfo; pixels: number; priority?: number };
 export interface Demand {
   wanted: Map<string, Candidate>; permitted: Set<string>; queue: Candidate[];
   limited: Map<string, Reason>; pending: number;
@@ -43,7 +43,8 @@ export class Planner {
       Number(a.node.count < 0) - Number(b.node.count < 0) || b.pixels - a.pixels || a.node.id.localeCompare(b.node.id));
     const permitted = new Set<string>(), limited = new Map<string, Reason>(), queue: Candidate[] = [];
     let remaining = limit, pending = 0;
-    for (const candidate of order) {
+    for (const [rank, candidate] of order.entries()) {
+      candidate.priority = rank + 1;
       const { node } = candidate;
       const bytes = pointBytes(node);
       if (bytes > remaining || (node.count > 0 && stageBytes(node) > STAGE_CAP)) {
